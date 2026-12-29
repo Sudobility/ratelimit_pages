@@ -1,5 +1,5 @@
 /**
- * Types for ratelimit-pages
+ * Types for ratelimit_pages (web and React Native)
  */
 
 import { RateLimitPeriodType, type NetworkClient } from '@sudobility/types';

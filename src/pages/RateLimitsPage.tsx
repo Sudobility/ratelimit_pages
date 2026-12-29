@@ -1,27 +1,28 @@
 /**
  * @fileoverview Rate Limits Page
- * @description Page for displaying rate limit usage and tier comparison.
+ * @description Current usage per period and the tier comparison.
  *
- * This component uses Section internally for proper page layout.
- * Do NOT wrap this component in a Section when consuming it.
+ * One source for web and React Native, built only from `@sudobility/ui`.
+ * The page renders its own `Section`: do not wrap it in another. It does not
+ * scroll; on React Native put it in the screen's `ScrollView`.
  */
 
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { Section } from '@sudobility/components';
-import { useRateLimits } from '@sudobility/ratelimit_client';
+import { Heading } from '@sudobility/ui/components';
 import {
   UsageDashboard,
   TierComparisonTable,
   type UsageBarConfig,
   type TierDisplayData,
-} from '@sudobility/components/ratelimit';
-import { colors } from '@sudobility/design';
-import { cn } from '../lib/cn';
+} from '@sudobility/ui/components/ratelimit';
+import { useRateLimits } from '@sudobility/ratelimit_client';
 import type { RateLimitsPageProps } from '../types';
-
-// =============================================================================
-// RateLimitsPage Component
-// =============================================================================
+import {
+  ErrorState,
+  LoadingState,
+  PageSection,
+  StaleErrorBanner,
+} from './PageStates';
 
 export const RateLimitsPage: React.FC<RateLimitsPageProps> = ({
   networkClient,
@@ -56,10 +57,8 @@ export const RateLimitsPage: React.FC<RateLimitsPageProps> = ({
     }
   }, [refreshInterval, token, entitySlug, refreshConfig]);
 
-  // Transform config to UsageBarConfig[]
   const usageBars: UsageBarConfig[] = useMemo(() => {
     if (!config) return [];
-
     return [
       {
         label: labels.hourlyLabel,
@@ -82,10 +81,8 @@ export const RateLimitsPage: React.FC<RateLimitsPageProps> = ({
     ];
   }, [config, labels]);
 
-  // Transform config.tiers to TierDisplayData[]
   const tiers: TierDisplayData[] = useMemo(() => {
     if (!config) return [];
-
     return config.tiers.map(tier => ({
       id: tier.entitlement,
       name: tier.displayName,
@@ -96,16 +93,12 @@ export const RateLimitsPage: React.FC<RateLimitsPageProps> = ({
     }));
   }, [config]);
 
-  // Get current tier display name
   const currentTierName = useMemo(() => {
     if (!config) return undefined;
-    const currentTier = config.tiers.find(
-      t => t.entitlement === config.currentEntitlement
-    );
-    return currentTier?.displayName;
+    return config.tiers.find(t => t.entitlement === config.currentEntitlement)
+      ?.displayName;
   }, [config]);
 
-  // Handle retry
   const handleRetry = useCallback(() => {
     clearError();
     if (token) {
@@ -113,105 +106,63 @@ export const RateLimitsPage: React.FC<RateLimitsPageProps> = ({
     }
   }, [clearError, token, entitySlug, refreshConfig]);
 
-  // Loading state
   if (isLoadingConfig && !config) {
     return (
-      <Section spacing='lg' maxWidth='4xl' className={cn(className)}>
-        <div
-          role='status'
-          aria-label={labels.loadingText}
-          className={`flex items-center justify-center rounded-lg border p-12 ${colors.component.card.default.base} ${colors.component.card.default.dark}`}
-        >
-          <div className='flex flex-col items-center gap-3'>
-            <div
-              className={`h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent ${colors.component.alert.info.icon}`}
-              aria-hidden='true'
-            />
-            <p className='text-sm text-muted-foreground'>
-              {labels.loadingText}
-            </p>
-          </div>
-        </div>
-      </Section>
+      <LoadingState loadingText={labels.loadingText} className={className} />
     );
   }
 
-  // Error state
   if (error && !config) {
     return (
-      <Section spacing='lg' maxWidth='4xl' className={cn(className)}>
-        <div
-          role='alert'
-          className={`flex flex-col items-center justify-center gap-4 rounded-lg border p-12 ${colors.component.alert.error.base} ${colors.component.alert.error.dark}`}
-        >
-          <p className={`text-sm ${colors.component.alert.error.icon}`}>
-            {labels.errorText}: {error}
-          </p>
-          <button
-            onClick={handleRetry}
-            aria-label={labels.retryText}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${colors.component.button.destructive.base} ${colors.component.button.destructive.dark}`}
-          >
-            {labels.retryText}
-          </button>
-        </div>
-      </Section>
+      <ErrorState
+        errorText={labels.errorText}
+        error={error}
+        retryText={labels.retryText}
+        onRetry={handleRetry}
+        className={className}
+      />
     );
   }
 
-  // No config state
   if (!config) {
     return null;
   }
 
   return (
-    <Section spacing='lg' maxWidth='4xl' className={cn(className)}>
-      {/* Page Title */}
-      <h2 className='text-2xl font-bold text-foreground mb-6'>
+    <PageSection className={className}>
+      <Heading level={2} size='2xl' weight='bold' className='mb-6'>
         {labels.title}
-      </h2>
+      </Heading>
 
-      {/* Error banner (if error but we have stale data) */}
-      {error && (
-        <div role='alert' className='rounded-md bg-warning/10 p-4 mb-6'>
-          <p className='text-sm text-warning'>
-            {labels.errorText}: {error}
-          </p>
-        </div>
-      )}
+      {error && <StaleErrorBanner errorText={labels.errorText} error={error} />}
 
-      {/* Usage Dashboard */}
-      <div className='mb-6' role='region' aria-label={labels.usageTitle}>
-        <UsageDashboard
-          usageBars={usageBars}
-          currentTierName={currentTierName}
-          labels={{
-            title: labels.usageTitle,
-            usedLabel: labels.usedLabel,
-            limitLabel: labels.limitLabel,
-            unlimitedLabel: labels.unlimitedLabel,
-            remainingLabel: labels.remainingLabel,
-          }}
-          onUpgradeClick={onUpgradeClick}
-          upgradeButtonLabel={upgradeButtonLabel}
-        />
-      </div>
+      <UsageDashboard
+        className='mb-6'
+        usageBars={usageBars}
+        currentTierName={currentTierName}
+        labels={{
+          title: labels.usageTitle,
+          usedLabel: labels.usedLabel,
+          limitLabel: labels.limitLabel,
+          unlimitedLabel: labels.unlimitedLabel,
+          remainingLabel: labels.remainingLabel,
+        }}
+        onUpgradeClick={onUpgradeClick}
+        upgradeButtonLabel={upgradeButtonLabel}
+      />
 
-      {/* Tier Comparison Table */}
-      <div role='region' aria-label={labels.tiersTitle}>
-        <TierComparisonTable
-          tiers={tiers}
-          labels={{
-            title: labels.tiersTitle,
-            hourlyHeader: labels.hourlyLabel,
-            dailyHeader: labels.dailyLabel,
-            monthlyHeader: labels.monthlyLabel,
-            unlimitedLabel: labels.unlimitedLabel,
-            currentTierBadge: labels.currentTierBadge,
-          }}
-        />
-      </div>
-    </Section>
+      <TierComparisonTable
+        tiers={tiers}
+        labels={{
+          title: labels.tiersTitle,
+          hourlyHeader: labels.hourlyLabel,
+          dailyHeader: labels.dailyLabel,
+          monthlyHeader: labels.monthlyLabel,
+          unlimitedLabel: labels.unlimitedLabel,
+          currentTierBadge: labels.currentTierBadge,
+        }}
+      />
+    </PageSection>
   );
 };
 

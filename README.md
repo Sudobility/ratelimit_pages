@@ -1,119 +1,102 @@
 # @sudobility/ratelimit_pages
 
-Self-contained rate limit page components for React applications: a usage dashboard,
-a usage-history chart, and a combined tabbed dashboard.
+Rate limit pages for **web and React Native apps alike**: one source, built
+only from `@sudobility/ui/components` and `@sudobility/ui/components/ratelimit`,
+which resolve to `@sudobility/components` on web and
+`@sudobility/components-rn` on React Native. Every color is one of the
+theme's semantic classes, so the pages follow the app's theme and dark mode.
 
-**Package**: `@sudobility/ratelimit_pages` — published to GitHub Packages
-(`https://npm.pkg.github.com`, `@sudobility` scope). ESM-only library.
+| Component              | Description                                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `RateLimitsPage`       | Usage bars (hourly/daily/monthly, with reset times) and the tier comparison; auto-fetch, optional refresh interval, loading/error/retry |
+| `RateLimitHistoryPage` | Usage-history chart with hourly/daily/monthly period tabs; keeps the last data on screen while the next period loads                    |
+| `RateLimitsDashboard`  | The two pages behind `limits` / `history` tabs                                                                                          |
 
-## Installation
+**Package**: published to GitHub Packages (`@sudobility` scope), ESM.
 
-This package and its `@sudobility/*` dependencies live on GitHub Packages, so the
-consuming project needs an `.npmrc` pointing the scope at that registry (plus a token
-with `read:packages` for installs):
+## Peers
 
-```
-@sudobility:registry=https://npm.pkg.github.com
-```
+`react`, `@sudobility/ui`, `@sudobility/ratelimit_client` (the `useRateLimits`
+data hook) and `@sudobility/types`, plus what `@sudobility/ui/components`
+needs on the platform: `@sudobility/components` and `@sudobility/design` on
+web; `@sudobility/components-rn`, `react-native`, `react-native-svg` and
+`nativewind` on React Native.
 
-```bash
-bun add @sudobility/ratelimit_pages
-```
+## Setup in a web app
 
-### Peer Dependencies
+1. Add the package to Tailwind's `content` so its classes are generated:
 
-Required in the consuming app:
+   ```js
+   './node_modules/@sudobility/ratelimit_pages/dist/**/*.js',
+   ```
 
-- `react` >= 18 (18 or 19), `react-dom` >= 18
-- `@sudobility/types` — common types (`NetworkClient`, `RateLimitPeriodType`)
-- `@sudobility/design` — design tokens (`colors`)
-- `@sudobility/components` — base UI components, incl. the `@sudobility/components/ratelimit` subpath (`UsageDashboard`, `TierComparisonTable`, `UsageHistoryChart`)
-- `@sudobility/ratelimit_client` — data layer (`useRateLimits` hook); required, declared via `peerDependenciesMeta`
+2. Render the dashboard (it lays itself out in a `Section`; do not wrap it in
+   another):
 
-## Usage
+   ```tsx
+   import { RateLimitsDashboard } from '@sudobility/ratelimit_pages';
 
-```tsx
-import { RateLimitsDashboard } from '@sudobility/ratelimit_pages';
+   <RateLimitsDashboard
+     networkClient={networkClient}
+     baseUrl={baseUrl}
+     token={token} // Firebase ID token, string | null
+     entitySlug={entitySlug} // optional; else the user's personal entity
+     labels={labels} // every string; see below
+     onUpgradeClick={() => navigate('/dashboard/subscription')}
+     upgradeButtonLabel={t('rateLimits.upgradeButton')}
+     testMode={testMode}
+   />;
+   ```
 
-<RateLimitsDashboard
-  networkClient={networkClient}
-  baseUrl="https://api.example.com"
-  token={authToken}          // Firebase ID token, string | null
-  entitySlug="my-org"        // optional; falls back to the user's personal entity
-  labels={labels}            // required — see note below
-  onUpgradeClick={() => navigate('/subscribe')}
-  initialTab="limits"
-/>
-```
+## Setup in a React Native app
 
-> **Labels are required and fully specified.** Each component takes a `labels` object
-> with every string provided (`Required<...Labels>`). There are no built-in English
-> defaults — supply all label fields (the dashboard nests `limitsPage` and
-> `historyPage` label objects). See `src/types.ts` for the exact shape.
+1. Add `'./node_modules/@sudobility/ratelimit_pages/{src,dist}/**/*.{js,ts,tsx}'`
+   to Tailwind's `content` (NativeWind). Metro reads `src` through the
+   `react-native` export condition.
+2. Put the page in a scrolling screen; it does not scroll by itself:
 
-## API
+   ```tsx
+   <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
+     <RateLimitsDashboard {...sameProps} />
+   </ScrollView>
+   ```
 
-### Page Components
+On React Native the usage-history chart shows a point's requests and limit when
+the point is pressed (the web shows them on hover).
 
-| Component | Description |
-|-----------|-------------|
-| `RateLimitsPage` | Usage dashboard: usage bars (hourly/daily/monthly) + tier comparison table, auto-fetch, optional refresh interval, loading/error states with retry |
-| `RateLimitHistoryPage` | Historical usage chart with hourly/daily/monthly period tabs |
-| `RateLimitsDashboard` | Combines the two pages behind `limits` / `history` tabs |
+## Labels
 
-### Key props (shared)
+Each component takes a `labels` object with every string provided
+(`Required<...Labels>`); there are no built-in defaults. The dashboard nests
+`limitsPage` and `historyPage` label objects. See `src/types.ts`.
 
-All three components share `networkClient`, `baseUrl`, `token: FirebaseIdToken`
-(`string | null`), optional `entitySlug`, `className`, `testMode`, and a required
-`labels` object. Component-specific props:
+## Props
+
+All three share `networkClient`, `baseUrl`, `token`, optional `entitySlug`,
+`className`, `testMode`, and the required `labels`. Besides:
 
 - `RateLimitsPage`: `autoFetch` (default `true`), `refreshInterval` (ms, `0` = off), `onUpgradeClick`, `upgradeButtonLabel`
-- `RateLimitHistoryPage`: `autoFetch`, `initialPeriodType`, `chartHeight`, `barColor`, `limitLineColor`, `showLimitLine`
-- `RateLimitsDashboard`: `initialTab` (`'limits' | 'history'`, default `'limits'`), `chartHeight` (default `350`), `onUpgradeClick`, `upgradeButtonLabel`
+- `RateLimitHistoryPage`: `autoFetch`, `initialPeriodType`, `chartHeight`, `barColor`, `limitLineColor` (any CSS color; default the theme's primary / destructive), `showLimitLine`
+- `RateLimitsDashboard`: `initialTab` (`'limits' | 'history'`), `chartHeight` (default `350`), `onUpgradeClick`, `upgradeButtonLabel`
 
-See `src/types.ts` for the full prop and label interfaces.
-
-### Type Exports
-
-`FirebaseIdToken`, `RateLimitsPageLabels`, `RateLimitsPageProps`, `HistoryPeriodType`,
-`RateLimitHistoryPageLabels`, `RateLimitHistoryPageProps`, `RateLimitsDashboardTab`,
-`RateLimitsDashboardLabels`, `RateLimitsDashboardProps`
-
-### Utilities
-
-`cn` — Tailwind class-name merge utility (`clsx` + `tailwind-merge`).
+Types: `FirebaseIdToken`, `RateLimitsPageLabels`, `RateLimitsPageProps`,
+`HistoryPeriodType`, `RateLimitHistoryPageLabels`, `RateLimitHistoryPageProps`,
+`RateLimitsDashboardTab`, `RateLimitsDashboardLabels`, `RateLimitsDashboardProps`.
+`cn` is re-exported from `@sudobility/ui/components` for callers of 1.0.x.
 
 ## Development
 
 ```bash
-bun install          # install deps (GitHub Packages registry — see Installation)
-bun run build        # tsc (emit .d.ts) + vite build (ESM) + fix-esm-imports post-step
-bun run dev          # vite build --watch
-bun run type-check   # tsc --noEmit  (note: hyphenated name)
-bun run lint         # eslint .
-bun run lint:fix     # eslint . --fix
-bun run format       # prettier --write
-bun run test:unit    # vitest run (excludes *.integration.test)
-bun run test:watch   # vitest in watch mode
+bun run verify       # typecheck, lint, test:unit (vitest), build (tsc)
+bun run test:unit    # vitest run
+bun run format       # prettier
 ```
 
-Pre-commit (no `verify` script — run manually):
+Before `@sudobility/ui` is published, build the sibling trees and run, from
+`~/projects`:
+`ui/scripts/dev-sync.sh mail_box_components,mail_box_components_rn,ui ratelimit_pages`.
 
-```bash
-bun run type-check && bun run lint && bun run test:unit && bun run build
-```
-
-## Build notes
-
-- **ESM-only** library (Vite library mode, `formats: ['es']`) → `dist/index.js` + `dist/index.d.ts`.
-- `scripts/fix-esm-imports.mjs` runs after `vite build` to rewrite extensionless relative
-  specifiers in the emitted `.js`/`.d.ts` to fully-qualified paths so Node's native ESM
-  loader can resolve them.
-
-## Publishing
-
-Publishing is handled by CI (`.github/workflows/ci-cd.yml`, `publish-target: github`) on
-pushes to `main`/`develop`. `dist/` is built from source during that workflow.
+Publishing is done by CI (`.github/workflows/ci-cd.yml`) on `main`/`develop`.
 
 ## License
 

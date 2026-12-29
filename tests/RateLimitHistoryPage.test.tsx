@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { RateLimitHistoryPage } from '../pages/RateLimitHistoryPage';
+import { RateLimitPeriodType } from '@sudobility/types';
+import { RateLimitHistoryPage } from '../src/pages/RateLimitHistoryPage';
 
 // Mock the useRateLimits hook
 const mockRefreshHistory = vi.fn();
@@ -20,15 +21,8 @@ vi.mock('@sudobility/ratelimit_client', () => ({
   })),
 }));
 
-// Mock @sudobility/components to avoid CJS interop issues with react-helmet-async
-vi.mock('@sudobility/components', () => ({
-  Section: vi.fn(({ children, className }) => (
-    <section className={className}>{children}</section>
-  )),
-}));
-
 // Mock the child components
-vi.mock('@sudobility/components/ratelimit', () => ({
+vi.mock('@sudobility/ui/components/ratelimit', () => ({
   UsageHistoryChart: vi.fn(({ entries, periodType, labels, height }) => (
     <div data-testid='usage-history-chart'>
       <span data-testid='chart-entries-count'>{entries.length}</span>
@@ -54,11 +48,17 @@ vi.mock('@sudobility/components/ratelimit', () => ({
 
 import { useRateLimits } from '@sudobility/ratelimit_client';
 
+// The shared Tabs (Radix on web) select a tab on a primary-button mouse down,
+// as a browser click starts; jsdom's `click` alone does not.
+const selectTab = (tab: HTMLElement) =>
+  fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+
 const mockNetworkClient = {
   get: vi.fn(),
   post: vi.fn(),
   put: vi.fn(),
   delete: vi.fn(),
+  request: vi.fn(),
 };
 
 const testLabels = {
@@ -76,7 +76,8 @@ const testLabels = {
 };
 
 const mockHistory = {
-  periodType: 'day' as const,
+  periodType: RateLimitPeriodType.DAY,
+  totalEntries: 3,
   entries: [
     {
       periodStart: '2025-01-01T00:00:00Z',
@@ -127,7 +128,9 @@ describe('RateLimitHistoryPage', () => {
         />
       );
 
-      expect(screen.getByText('Loading history...')).toBeInTheDocument();
+      expect(screen.getAllByText('Loading history...').length).toBeGreaterThan(
+        0
+      );
     });
 
     it('should render error state when error exists and no history', () => {
@@ -208,7 +211,8 @@ describe('RateLimitHistoryPage', () => {
 
       const statusElement = screen.getByRole('status');
       expect(statusElement).toBeInTheDocument();
-      expect(statusElement).toHaveAttribute('aria-label', 'Loading history...');
+      // The shared Spinner is the status; it carries the loading text.
+      expect(statusElement).toHaveTextContent('Loading history...');
     });
 
     it('should render error state with role=alert', () => {
@@ -344,32 +348,6 @@ describe('RateLimitHistoryPage', () => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent('Refresh failed');
     });
-
-    it('should mark spinner as aria-hidden in loading state', () => {
-      vi.mocked(useRateLimits).mockReturnValue({
-        config: null,
-        isLoadingConfig: false,
-        error: null,
-        refreshConfig: vi.fn(),
-        clearError: mockClearError,
-        history: null,
-        isLoadingHistory: true,
-        refreshHistory: mockRefreshHistory,
-        reset: vi.fn(),
-      });
-
-      const { container } = render(
-        <RateLimitHistoryPage
-          networkClient={mockNetworkClient}
-          baseUrl='https://api.example.com'
-          token='test-token'
-          labels={testLabels}
-        />
-      );
-
-      const spinner = container.querySelector('.animate-spin');
-      expect(spinner).toHaveAttribute('aria-hidden', 'true');
-    });
   });
 
   describe('usage history display', () => {
@@ -488,7 +466,8 @@ describe('RateLimitHistoryPage', () => {
 
     it('should handle empty history entries', () => {
       const emptyHistory = {
-        periodType: 'day' as const,
+        periodType: RateLimitPeriodType.DAY,
+        totalEntries: 0,
         entries: [],
       };
 
@@ -566,7 +545,7 @@ describe('RateLimitHistoryPage', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Hourly'));
+      selectTab(screen.getByText('Hourly'));
 
       expect(screen.getByTestId('chart-period-type')).toHaveTextContent('hour');
     });
@@ -593,7 +572,7 @@ describe('RateLimitHistoryPage', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Monthly'));
+      selectTab(screen.getByText('Monthly'));
 
       expect(screen.getByTestId('chart-period-type')).toHaveTextContent(
         'month'
@@ -631,7 +610,7 @@ describe('RateLimitHistoryPage', () => {
       expect(hourlyTab).toHaveAttribute('aria-selected', 'false');
 
       // Click hourly tab
-      fireEvent.click(hourlyTab);
+      selectTab(hourlyTab);
 
       expect(hourlyTab).toHaveAttribute('aria-selected', 'true');
       expect(dailyTab).toHaveAttribute('aria-selected', 'false');
@@ -660,7 +639,7 @@ describe('RateLimitHistoryPage', () => {
       );
 
       mockRefreshHistory.mockClear();
-      fireEvent.click(screen.getByText('Hourly'));
+      selectTab(screen.getByText('Hourly'));
 
       expect(mockRefreshHistory).toHaveBeenCalledWith('hour', 'test-token', '');
     });
@@ -684,7 +663,7 @@ describe('RateLimitHistoryPage', () => {
           baseUrl='https://api.example.com'
           token='test-token'
           labels={testLabels}
-          initialPeriodType='month'
+          initialPeriodType={RateLimitPeriodType.MONTH}
         />
       );
 

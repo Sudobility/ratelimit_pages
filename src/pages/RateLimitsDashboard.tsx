@@ -1,14 +1,20 @@
 /**
  * @fileoverview Rate Limits Dashboard
- * @description Combined page with tabs for rate limits and usage history.
+ * @description The limits and usage-history pages behind two tabs.
  *
- * This component provides the complete rate limits UI with tab navigation.
- * It combines RateLimitsPage and RateLimitHistoryPage into a single component.
+ * One source for web and React Native, built only from `@sudobility/ui`.
+ * It does not scroll; on React Native put it in the screen's `ScrollView`.
  */
 
-import React, { useState } from 'react';
-import { colors } from '@sudobility/design';
-import { cn } from '../lib/cn';
+import React, { useCallback, useState } from 'react';
+import {
+  Column,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  cn,
+} from '@sudobility/ui/components';
 import { RateLimitsPage } from './RateLimitsPage';
 import { RateLimitHistoryPage } from './RateLimitHistoryPage';
 import type {
@@ -16,35 +22,8 @@ import type {
   RateLimitsDashboardTab,
 } from '../types';
 
-// =============================================================================
-// Tab Button Component
-// =============================================================================
-
-interface TabButtonProps {
-  label: string;
-  isActive: boolean;
-  onClick: () => void;
-}
-
-const TabButton: React.FC<TabButtonProps> = ({ label, isActive, onClick }) => (
-  <button
-    role='tab'
-    aria-selected={isActive}
-    onClick={onClick}
-    className={cn(
-      'py-3 text-sm font-medium transition-colors',
-      isActive
-        ? `border-b-2 ${colors.component.alert.info.icon}`
-        : 'text-muted-foreground hover:text-foreground'
-    )}
-  >
-    {label}
-  </button>
-);
-
-// =============================================================================
-// RateLimitsDashboard Component
-// =============================================================================
+const isTab = (value: string): value is RateLimitsDashboardTab =>
+  value === 'limits' || value === 'history';
 
 export const RateLimitsDashboard: React.FC<RateLimitsDashboardProps> = ({
   networkClient,
@@ -61,57 +40,46 @@ export const RateLimitsDashboard: React.FC<RateLimitsDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] =
     useState<RateLimitsDashboardTab>(initialTab);
+  const handleTabChange = useCallback((value: string) => {
+    if (isTab(value)) setActiveTab(value);
+  }, []);
 
   return (
-    <div className={cn('space-y-6', className)}>
-      {/* Tab Navigation */}
-      <div className='border-b border-border'>
-        <nav
-          role='tablist'
-          aria-label='Rate limits dashboard'
-          className='-mb-px flex gap-6'
-        >
-          <TabButton
-            label={labels.currentLimitsTab}
-            isActive={activeTab === 'limits'}
-            onClick={() => setActiveTab('limits')}
-          />
-          <TabButton
-            label={labels.usageHistoryTab}
-            isActive={activeTab === 'history'}
-            onClick={() => setActiveTab('history')}
-          />
-        </nav>
-      </div>
+    <Column spacing='lg' className={cn(className)}>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList aria-label='Rate limits dashboard'>
+          <TabsTrigger value='limits'>{labels.currentLimitsTab}</TabsTrigger>
+          <TabsTrigger value='history'>{labels.usageHistoryTab}</TabsTrigger>
+        </TabsList>
 
-      {/* Tab Content */}
-      {activeTab === 'limits' && (
-        <RateLimitsPage
-          networkClient={networkClient}
-          baseUrl={baseUrl}
-          token={token}
-          entitySlug={entitySlug}
-          onUpgradeClick={onUpgradeClick}
-          upgradeButtonLabel={upgradeButtonLabel}
-          autoFetch={true}
-          testMode={testMode}
-          labels={labels.limitsPage}
-        />
-      )}
+        <TabsContent value='limits'>
+          <RateLimitsPage
+            networkClient={networkClient}
+            baseUrl={baseUrl}
+            token={token}
+            entitySlug={entitySlug}
+            onUpgradeClick={onUpgradeClick}
+            upgradeButtonLabel={upgradeButtonLabel}
+            autoFetch={true}
+            testMode={testMode}
+            labels={labels.limitsPage}
+          />
+        </TabsContent>
 
-      {activeTab === 'history' && (
-        <RateLimitHistoryPage
-          networkClient={networkClient}
-          baseUrl={baseUrl}
-          token={token}
-          entitySlug={entitySlug}
-          autoFetch={true}
-          chartHeight={chartHeight}
-          testMode={testMode}
-          labels={labels.historyPage}
-        />
-      )}
-    </div>
+        <TabsContent value='history'>
+          <RateLimitHistoryPage
+            networkClient={networkClient}
+            baseUrl={baseUrl}
+            token={token}
+            entitySlug={entitySlug}
+            autoFetch={true}
+            chartHeight={chartHeight}
+            testMode={testMode}
+            labels={labels.historyPage}
+          />
+        </TabsContent>
+      </Tabs>
+    </Column>
   );
 };
 

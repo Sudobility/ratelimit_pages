@@ -1,53 +1,44 @@
 /**
  * @fileoverview Rate Limit History Page
- * @description Page for displaying rate limit usage history with time-based charts.
+ * @description Usage history per hour, day or month, as a chart.
  *
- * This component uses Section internally for proper page layout.
- * Do NOT wrap this component in a Section when consuming it.
+ * One source for web and React Native, built only from `@sudobility/ui`.
+ * The page renders its own `Section`: do not wrap it in another. It does not
+ * scroll; on React Native put it in the screen's `ScrollView`.
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Section } from '@sudobility/components';
-import { useRateLimits } from '@sudobility/ratelimit_client';
+import {
+  Heading,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  cn,
+} from '@sudobility/ui/components';
 import {
   UsageHistoryChart,
   type HistoryEntryData,
   type PeriodType,
-} from '@sudobility/components/ratelimit';
+} from '@sudobility/ui/components/ratelimit';
+import { useRateLimits } from '@sudobility/ratelimit_client';
 import { RateLimitPeriodType } from '@sudobility/types';
-import { colors } from '@sudobility/design';
-import { cn } from '../lib/cn';
 import type { RateLimitHistoryPageProps, HistoryPeriodType } from '../types';
+import {
+  ErrorState,
+  LoadingState,
+  PageSection,
+  StaleErrorBanner,
+} from './PageStates';
 
-// =============================================================================
-// Period Tab Component
-// =============================================================================
+const PERIODS = [
+  RateLimitPeriodType.HOUR,
+  RateLimitPeriodType.DAY,
+  RateLimitPeriodType.MONTH,
+] as const;
 
-interface PeriodTabProps {
-  label: string;
-  isActive: boolean;
-  onClick: () => void;
-}
-
-const PeriodTab: React.FC<PeriodTabProps> = ({ label, isActive, onClick }) => (
-  <button
-    role='tab'
-    aria-selected={isActive}
-    onClick={onClick}
-    className={cn(
-      'px-4 py-2 text-sm font-medium transition-colors',
-      isActive
-        ? `border-b-2 ${colors.component.alert.info.icon}`
-        : 'text-muted-foreground hover:text-foreground'
-    )}
-  >
-    {label}
-  </button>
-);
-
-// =============================================================================
-// RateLimitHistoryPage Component
-// =============================================================================
+const isPeriod = (value: string): value is HistoryPeriodType =>
+  (PERIODS as readonly string[]).includes(value);
 
 export const RateLimitHistoryPage: React.FC<RateLimitHistoryPageProps> = ({
   networkClient,
@@ -70,42 +61,35 @@ export const RateLimitHistoryPage: React.FC<RateLimitHistoryPageProps> = ({
   const { history, isLoadingHistory, error, refreshHistory, clearError } =
     useRateLimits(networkClient, baseUrl, testMode);
 
-  // Store displayed entries to prevent flickering during period switch
-  // This implements a "stale-while-revalidate" pattern
+  // Entries on screen: kept while the next period loads, so the chart does
+  // not flicker (stale-while-revalidate).
   const [displayedEntries, setDisplayedEntries] = useState<HistoryEntryData[]>(
     []
   );
 
-  // Fetch history on mount or when period changes
   useEffect(() => {
     if (autoFetch && token) {
       refreshHistory(selectedPeriod, token, entitySlug ?? '');
     }
   }, [autoFetch, token, entitySlug, selectedPeriod, refreshHistory]);
 
-  // Update displayed entries only when new valid data arrives
   useEffect(() => {
     if (history?.entries) {
-      const entries = history.entries.map(entry => ({
-        periodStart: entry.periodStart,
-        periodEnd: entry.periodEnd,
-        requestCount: entry.requestCount,
-        limit: entry.limit,
-      }));
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional stale-while-revalidate pattern
-      setDisplayedEntries(entries);
+      setDisplayedEntries(
+        history.entries.map(entry => ({
+          periodStart: entry.periodStart,
+          periodEnd: entry.periodEnd,
+          requestCount: entry.requestCount,
+          limit: entry.limit,
+        }))
+      );
     }
   }, [history]);
 
-  // Use displayed entries for the chart (keeps previous data visible during loading)
-  const chartEntries = displayedEntries;
-
-  // Handle period change
-  const handlePeriodChange = useCallback((period: HistoryPeriodType) => {
-    setSelectedPeriod(period);
+  const handlePeriodChange = useCallback((value: string) => {
+    if (isPeriod(value)) setSelectedPeriod(value);
   }, []);
 
-  // Handle retry
   const handleRetry = useCallback(() => {
     clearError();
     if (token) {
@@ -113,118 +97,76 @@ export const RateLimitHistoryPage: React.FC<RateLimitHistoryPageProps> = ({
     }
   }, [clearError, token, entitySlug, selectedPeriod, refreshHistory]);
 
-  // Get period type for chart
   const chartPeriodType: PeriodType = selectedPeriod;
 
-  // Loading state (only show full loading on initial load)
+  // Full loading state only on the first load
   if (isLoadingHistory && !history) {
     return (
-      <Section spacing='lg' maxWidth='4xl' className={cn(className)}>
-        <div
-          role='status'
-          aria-label={labels.loadingText}
-          className={`flex items-center justify-center rounded-lg border p-12 ${colors.component.card.default.base} ${colors.component.card.default.dark}`}
-        >
-          <div className='flex flex-col items-center gap-3'>
-            <div
-              className={`h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent ${colors.component.alert.info.icon}`}
-              aria-hidden='true'
-            />
-            <p className='text-sm text-muted-foreground'>
-              {labels.loadingText}
-            </p>
-          </div>
-        </div>
-      </Section>
+      <LoadingState loadingText={labels.loadingText} className={className} />
     );
   }
 
-  // Error state (only show if no stale data)
+  // Error state only when there is no stale data to show
   if (error && !history) {
     return (
-      <Section spacing='lg' maxWidth='4xl' className={cn(className)}>
-        <div
-          role='alert'
-          className={`flex flex-col items-center justify-center gap-4 rounded-lg border p-12 ${colors.component.alert.error.base} ${colors.component.alert.error.dark}`}
-        >
-          <p className={`text-sm ${colors.component.alert.error.icon}`}>
-            {labels.errorText}: {error}
-          </p>
-          <button
-            onClick={handleRetry}
-            aria-label={labels.retryText}
-            className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${colors.component.button.destructive.base} ${colors.component.button.destructive.dark}`}
-          >
-            {labels.retryText}
-          </button>
-        </div>
-      </Section>
+      <ErrorState
+        errorText={labels.errorText}
+        error={error}
+        retryText={labels.retryText}
+        onRetry={handleRetry}
+        className={className}
+      />
     );
   }
 
+  const tabLabels: Record<HistoryPeriodType, string> = {
+    [RateLimitPeriodType.HOUR]: labels.hourlyTab,
+    [RateLimitPeriodType.DAY]: labels.dailyTab,
+    [RateLimitPeriodType.MONTH]: labels.monthlyTab,
+  };
+
   return (
-    <Section spacing='lg' maxWidth='4xl' className={cn(className)}>
-      {/* Page Title */}
-      <h2 className='text-2xl font-bold text-foreground mb-6'>
+    <PageSection className={className}>
+      <Heading level={2} size='2xl' weight='bold' className='mb-6'>
         {labels.title}
-      </h2>
+      </Heading>
 
-      {/* Error banner (if error but we have stale data) */}
-      {error && (
-        <div role='alert' className='rounded-md bg-warning/10 p-4 mb-6'>
-          <p className='text-sm text-warning'>
-            {labels.errorText}: {error}
-          </p>
-        </div>
-      )}
+      {error && <StaleErrorBanner errorText={labels.errorText} error={error} />}
 
-      {/* Period Tabs */}
-      <div className='border-b border-border mb-6'>
-        <div role='tablist' aria-label={labels.title} className='flex gap-4'>
-          <PeriodTab
-            label={labels.hourlyTab}
-            isActive={selectedPeriod === RateLimitPeriodType.HOUR}
-            onClick={() => handlePeriodChange(RateLimitPeriodType.HOUR)}
-          />
-          <PeriodTab
-            label={labels.dailyTab}
-            isActive={selectedPeriod === RateLimitPeriodType.DAY}
-            onClick={() => handlePeriodChange(RateLimitPeriodType.DAY)}
-          />
-          <PeriodTab
-            label={labels.monthlyTab}
-            isActive={selectedPeriod === RateLimitPeriodType.MONTH}
-            onClick={() => handlePeriodChange(RateLimitPeriodType.MONTH)}
-          />
-        </div>
-      </div>
+      <Tabs value={selectedPeriod} onValueChange={handlePeriodChange}>
+        <TabsList aria-label={labels.title} className='mb-6'>
+          {PERIODS.map(period => (
+            <TabsTrigger key={period} value={period}>
+              {tabLabels[period]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {/* Usage History Chart with smooth transition */}
-      <div
-        role='tabpanel'
-        aria-label={labels.chartTitle}
-        className={cn(
-          'transition-opacity duration-200',
-          isLoadingHistory ? 'opacity-50' : 'opacity-100'
-        )}
-        style={{ minHeight: chartHeight }}
-      >
-        <UsageHistoryChart
-          entries={chartEntries}
-          periodType={chartPeriodType}
-          labels={{
-            title: labels.chartTitle,
-            requestsLabel: labels.requestsLabel,
-            limitLabel: labels.limitLabel,
-            noDataLabel: labels.noDataLabel,
-          }}
-          height={chartHeight}
-          barColor={barColor}
-          limitLineColor={limitLineColor}
-          showLimitLine={showLimitLine}
-        />
-      </div>
-    </Section>
+        <TabsContent
+          value={selectedPeriod}
+          aria-label={labels.chartTitle || labels.title}
+          className={cn(
+            'transition-opacity duration-200',
+            isLoadingHistory ? 'opacity-50' : 'opacity-100'
+          )}
+        >
+          <UsageHistoryChart
+            entries={displayedEntries}
+            periodType={chartPeriodType}
+            labels={{
+              title: labels.chartTitle,
+              requestsLabel: labels.requestsLabel,
+              limitLabel: labels.limitLabel,
+              noDataLabel: labels.noDataLabel,
+            }}
+            height={chartHeight}
+            barColor={barColor}
+            limitLineColor={limitLineColor}
+            showLimitLine={showLimitLine}
+          />
+        </TabsContent>
+      </Tabs>
+    </PageSection>
   );
 };
 

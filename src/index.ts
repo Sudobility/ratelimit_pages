@@ -16,5 +16,5 @@ export type {
   RateLimitsDashboardProps,
 } from './types';
 
-// Utilities
-export { cn } from './lib/cn';
+// Utilities: the shared class merger, kept for callers of 1.0.x
+export { cn } from '@sudobility/ui/components';
